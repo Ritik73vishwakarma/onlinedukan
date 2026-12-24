@@ -1,0 +1,9 @@
+{
+  "name": "Online Dukaan by Rmind",
+  "short_name": "Online Dukaan",
+  "description": "Smart Kirana & Retail Shop Management, Inventory Alerts, Dynamic UPI QR & Profit Analytics by Rmind",
+  "start_url": "/login",
+  "display": "standalone",
+  "background_color": "#f4f7fb",
+  "theme_color": "#0f3d5e"
+}

@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Owner Dashboard — Online Dukaan by Rmind</title>
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+  <!-- Dark dashboard shell: existing routes and tab actions are preserved. -->
+  <aside class="app-sidebar">
+    <a class="sidebar-brand" href="/owner">
+      <span class="sidebar-brand-mark">M</span>
+      <span><strong>Online Dukaan</strong><small>{{ user.shop_name }} · {{ user.shop_code }}</small></span>
+    </a>
+    <div class="sidebar-label">MAIN MENU</div>
+    <button class="side-link active" id="tabbtn-overview" onclick="showTab('overview', this)"><span class="side-icon">▦</span>Overview</button>
+    <button class="side-link" id="tabbtn-credits" onclick="showTab('credits', this)"><span class="side-icon">₹</span>Udhaar / Credits</button>
+    <button class="side-link" id="tabbtn-refunds" onclick="showTab('refunds', this)"><span class="side-icon">▤</span>Bills &amp; Refunds</button>
+    <button class="side-link" id="tabbtn-alerts" onclick="showTab('alerts', this)"><span class="side-icon">♧</span>Low-Stock Alerts</button>
+    <button class="side-link" id="tabbtn-staff" onclick="showTab('staff', this)"><span class="side-icon">♙</span>Staff Management</button>
+    <button class="side-link" id="tabbtn-settings" onclick="showTab('settings', this)"><span class="side-icon">⚙</span>UPI, Rewards &amp; Backup</button>
+    <div class="sidebar-label sidebar-label-tools">WORKSPACE</div>
+    <a class="side-link" href="/counter"><span class="side-icon">▣</span>Counter POS <span class="side-arrow">↗</span></a>
+    <a class="side-link" href="/inventory"><span class="side-icon">▤</span>Inventory <span class="side-arrow">↗</span></a>
+    <div class="sidebar-spacer"></div>
+    <div class="sidebar-user"><span class="user-avatar">{{ user.full_name[:1] | upper }}</span><span><strong>{{ user.full_name }}</strong><small>Shop Owner</small></span></div>
+    <button class="sidebar-logout" onclick="logout()">↪ &nbsp; Logout</button>
+  </aside>
+
+  <header class="owner-topbar">
+    <div class="topbar-heading"><span class="topbar-eyebrow">WORKSPACE / OVERVIEW</span><strong>Dashboard</strong></div>
+    <div class="owner-topbar-right">
+      <label class="top-search-wrap"><span>⌕</span><input class="input owner-search" id="owner-search" placeholder="Search activity..." oninput="filterOwnerSearch()"><kbd>⌘ K</kbd></label>
+      <button class="notif-bell" title="Low-Stock Alerts" onclick="showTab('alerts', document.getElementById('tabbtn-alerts'))">♧<span class="notif-dot" id="notif-count" style="display:none;">0</span></button>
+      <div class="top-user"><span class="user-avatar">{{ user.full_name[:1] | upper }}</span><span><strong>{{ user.full_name }}</strong><small>Administrator</small></span></div>
+    </div>
+  </header>
+
+  <main class="owner-container">
+    <div id="low-stock-banner" class="alert-banner" style="display:none;"></div>
+
+    <!-- TAB 1: BENTO GRID DASHBOARD -->
+    <section id="tab-overview">
+      <div class="bento-grid">
+        <div class="card bento-hero">
+          <div>
+            <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+              <div>
+                <div class="bento-title">Total Paid Revenue (30 Days)</div>
+                <div class="bento-big" id="kpi-month-rev">₹0</div>
+              </div>
+              <span class="badge badge-green" id="rev-trend-badge">+0% Margin</span>
+            </div>
+            <div id="revenue-svg-wrap" style="margin:14px 0; height:170px; width:100%;"></div>
+          </div>
+
+          <div>
+            <div class="bento-mini-row">
+              <div>
+                <div style="font-size:0.76rem; color:var(--muted);">Actual Received</div>
+                <div style="font-size:1.15rem; font-weight:800; color:#15803d;" id="kpi-actual-rec">₹0</div>
+              </div>
+              <div>
+                <div style="font-size:0.76rem; color:var(--muted);">Outstanding Udhaar</div>
+                <div style="font-size:1.15rem; font-weight:800; color:#b45309;" id="kpi-out-credit">₹0</div>
+              </div>
+              <div>
+                <div style="font-size:0.76rem; color:var(--muted);">Today's Sales</div>
+                <div style="font-size:1.15rem; font-weight:800; color:var(--primary);" id="kpi-today-rev">₹0</div>
+              </div>
+            </div>
+            <div style="display:flex; gap:10px; margin-top:14px;">
+              <a href="/counter" class="btn btn-outline" style="flex:1;">Open Counter POS</a>
+              <a href="/inventory" class="btn btn-primary" style="flex:1;">Manage Inventory</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="card bento-profit">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+            <div>
+              <div class="bento-title">Gross Profit (30 Days)</div>
+              <div class="bento-big" id="kpi-month-prof" style="font-size:1.75rem;">₹0</div>
+            </div>
+            <span class="badge badge-green" id="kpi-week-prof-badge">Week: ₹0</span>
+          </div>
+          <div style="font-size:0.82rem; color:var(--muted); margin-top:4px;" id="kpi-refund-summary">Refunds: ₹0 | Cancelled: 0</div>
+          <div id="profit-svg-wrap" style="margin-top:10px; height:72px;"></div>
+        </div>
+
+        <div class="card bento-inv">
+          <div class="bento-title">Inventory Status &amp; Capital</div>
+          <div style="display:flex; justify-content:space-between; align-items:baseline;">
+            <div class="bento-big" id="kpi-inv-skus" style="font-size:1.65rem;">0 Items</div>
+            <strong style="color:var(--teal); font-size:0.95rem;" id="kpi-inv-val">₹0</strong>
+          </div>
+          <div class="inv-bar-track">
+            <div class="inv-bar-fill" id="inv-health-bar" style="width:85%;"></div>
+          </div>
+          <div style="display:flex; justify-content:space-between; font-size:0.78rem; font-weight:600;">
+            <span style="color:#059669;" id="inv-ok-label">Healthy Stock</span>
+            <span style="color:#d97706;" id="inv-low-label">0 Low Stock</span>
+          </div>
+        </div>
+
+        <div class="card bento-audit">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div class="bento-title" style="margin:0;">Live Audit Log &amp; Activity</div>
+            <span class="badge badge-blue">Real-Time</span>
+          </div>
+          <div class="audit-timeline" id="audit-timeline"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <h2 style="font-size:1.05rem; color:var(--primary);">Product-Wise Sales &amp; Profit</h2>
+          <a href="/inventory" style="font-size:0.84rem; font-weight:700; color:#2563eb; text-decoration:none;">View All Stock &rarr;</a>
+        </div>
+        <table>
+          <thead><tr><th>Product</th><th>Units Sold</th><th>Revenue</th><th>Gross Profit</th></tr></thead>
+          <tbody id="prod-sales-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 2: UDHAAR / CREDITS -->
+    <section id="tab-credits" style="display:none;">
+      <h2 style="color:var(--primary); margin-bottom:12px;">Customer Udhaar (Credit) Ledger &amp; Collection</h2>
+      <div class="card">
+        <table>
+          <thead><tr><th>Bill</th><th>Customer</th><th>Total Due</th><th>Collected</th><th>Remaining</th><th>Status</th><th>Collect Due</th></tr></thead>
+          <tbody id="credits-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 3: RECENT PAID BILLS & REFUNDS -->
+    <section id="tab-refunds" style="display:none;">
+      <h2 style="color:var(--primary); margin-bottom:12px;">Paid Bills &amp; Refund Workflow</h2>
+      <div class="card">
+        <table>
+          <thead><tr><th>Bill No</th><th>Date</th><th>Method</th><th>Total</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody id="orders-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 4: LOW-STOCK ALERTS -->
+    <section id="tab-alerts" style="display:none;">
+      <h2 style="color:var(--primary); margin-bottom:12px;">Low-Stock Alerts</h2>
+      <div class="card">
+        <table>
+          <thead><tr><th>Product</th><th>Category</th><th>Available Qty</th><th>Reserved</th><th>Threshold</th><th>Action</th></tr></thead>
+          <tbody id="alerts-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 5: STAFF MANAGEMENT -->
+    <section id="tab-staff" style="display:none;">
+      <h2 style="color:var(--primary); margin-bottom:12px;">Employee Login &amp; Password Manager</h2>
+      <div class="card" style="margin-bottom:18px;">
+        <h3 style="font-size:1rem; margin-bottom:10px; color:var(--teal);">Create New Employee (Auto-Serial Username + Unique Password Check)</h3>
+        <form onsubmit="createStaff(event)" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px; align-items:end;">
+          <div class="form-group" style="margin:0;"><label>Full Name</label><input class="input" id="st-name" required></div>
+          <div class="form-group" style="margin:0;"><label>Role</label>
+            <select class="input" id="st-role"><option value="COUNTER">Counter Employee (POS Only)</option><option value="INVENTORY">Inventory Employee (Add Stock)</option></select>
+          </div>
+          <div class="form-group" style="margin:0;"><label>Phone</label><input class="input" id="st-phone" placeholder="10-digit"></div>
+          <div class="form-group" style="margin:0;"><label>Password (Unique in Shop)</label><input class="input" id="st-pass" type="password" minlength="6" required></div>
+          <button class="btn btn-teal" type="submit">Create Staff</button>
+        </form>
+        <p id="staff-msg" style="margin-top:8px; font-weight:700; font-size:0.9rem;"></p>
+      </div>
+      <div class="card">
+        <table>
+          <thead><tr><th>Username</th><th>Name</th><th>Role</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody id="staff-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 6: SETTINGS & BACKUP -->
+    <section id="tab-settings" style="display:none;">
+      <h2 style="color:var(--primary); margin-bottom:12px;">UPI, Rewards &amp; Database Backup</h2>
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:16px;">
+        <div class="card">
+          <form onsubmit="saveSettings(event)">
+            <div class="form-group"><label>Owner UPI ID</label><input class="input" id="set-upi" value="{{ user.upi_vpa }}" required></div>
+            <div class="form-group"><label>UPI Merchant Name</label><input class="input" id="set-mname" value="{{ user.upi_merchant_name }}" required></div>
+            <div class="form-group" style="display:flex; align-items:center; gap:8px;">
+              <input type="checkbox" id="set-rew-on" {% if user.rewards_enabled %}checked{% endif %}>
+              <label for="set-rew-on" style="margin:0;">Enable Customer Purchase Reward Points</label>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+              <div class="form-group"><label>Points per ₹100</label><input class="input" type="number" step="0.5" id="set-pts100" value="{{ user.points_per_100 }}"></div>
+              <div class="form-group"><label>1 Point Value (₹)</label><input class="input" type="number" step="0.5" id="set-ptval" value="{{ user.point_value_inr }}"></div>
+            </div>
+            <button class="btn btn-primary" type="submit">Save Settings</button>
+            <p id="set-msg" style="margin-top:8px; color:var(--teal); font-weight:700;"></p>
+          </form>
+        </div>
+        <div class="card">
+          <h3 style="font-size:1rem; color:var(--primary); margin-bottom:8px;">SQLite Database Backup</h3>
+          <p style="font-size:0.86rem; color:var(--muted); margin-bottom:14px;">Create an instant online backup of your shop inventory, bills, credits, and audit logs.</p>
+          <button class="btn btn-teal" onclick="triggerBackup()">Create Backup Now</button>
+          <p id="bak-msg" style="margin-top:10px; font-weight:700; color:var(--teal);"></p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="mobile-bottom-nav">
+    <button class="active" onclick="showTab('overview', this)">Dashboard</button>
+    <button onclick="showTab('credits', this)">Udhaar</button>
+    <button onclick="showTab('refunds', this)">Refunds</button>
+    <button onclick="showTab('staff', this)">Staff</button>
+    <a href="/counter">POS</a>
+  </nav>
+
+  <script>
+    let cachedAna = null;
+
+    function getCookie(name) {
+      const m = document.cookie.match(new RegExp('(^| )' + name + '=([^;]+)'));
+      return m ? decodeURIComponent(m[2]) : '';
+    }
+    function csrfHeaders() {
+      return {'Content-Type': 'application/json', 'X-CSRF-Token': getCookie('rmind_csrf')};
+    }
+
+    function showTab(name, btn) {
+      ['overview','credits','refunds','alerts','staff','settings'].forEach(t => {
+        document.getElementById('tab-' + t).style.display = t === name ? 'block' : 'none';
+      });
+      document.querySelectorAll('.subtab-btn, .side-link, .mobile-bottom-nav button').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+    }
+
+    function renderAreaSvg(containerId, values, color, height) {
+      const wrap = document.getElementById(containerId);
+      const pts = values && values.length >= 2 ? values : [0, ...(values || [100]), 120];
+      const w = 520, h = height;
+      const max = Math.max(...pts, 1);
+      const step = w / Math.max(pts.length - 1, 1);
+      const coords = pts.map((v, i) => [i * step, h - 12 - ((v / max) * (h - 28))]);
+      const linePath = coords.map((c, i) => (i === 0 ? `M ${c[0]} ${c[1]}` : `L ${c[0]} ${c[1]}`)).join(' ');
+      const areaPath = `${linePath} L ${w} ${h} L 0 ${h} Z`;
+      const gid = 'grad_' + containerId;
+      wrap.innerHTML = `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="width:100%; height:100%;"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${color}" stop-opacity="0.28"/><stop offset="100%" stop-color="${color}" stop-opacity="0.02"/></linearGradient></defs><path d="${areaPath}" fill="url(#${gid})"/><path d="${linePath}" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round"/></svg>`;
+    }
+
+    function filterOwnerSearch() {
+      if (!cachedAna) return;
+      const q = (document.getElementById('owner-search').value || '').toLowerCase();
+      renderLogs(cachedAna.audit_logs.filter(a => (a.action + ' ' + (a.details || '') + ' ' + a.actor_name).toLowerCase().includes(q)));
+    }
+
+    function renderLogs(logs) {
+      document.getElementById('audit-timeline').innerHTML = logs.map(a => {
+        const dotCls = a.action.includes('CANCEL') || a.action.includes('REFUND') ? 'red' : (a.action.includes('STAFF') || a.action.includes('CREDIT') ? 'blue' : '');
+        return `<div class="audit-item"><span class="audit-dot ${dotCls}"></span><div style="flex:1;"><div style="font-size:0.74rem;color:var(--muted);">${a.created_at} • ${a.actor_name}</div><div style="font-size:0.85rem;font-weight:700;color:var(--primary);">${a.action}</div><div style="font-size:0.8rem;color:var(--muted);">${a.details || ''}</div></div></div>`;
+      }).join('') || '<p style="color:var(--muted);font-size:0.85rem;">No activity yet.</p>';
+    }
+
+    async function loadDashboard() {
+      const [ana, alerts, staff, credits] = await Promise.all([
+        fetch('/api/v1/owner/analytics').then(r => r.json()),
+        fetch('/api/v1/alerts/low-stock').then(r => r.json()),
+        fetch('/api/v1/owner/staff').then(r => r.json()),
+        fetch('/api/v1/credits').then(r => r.json())
+      ]);
+      cachedAna = ana;
+
+      document.getElementById('kpi-today-rev').textContent = '₹' + ana.today.rev.toFixed(0);
+      document.getElementById('kpi-actual-rec').textContent = '₹' + ana.actual_received.toFixed(0);
+      document.getElementById('kpi-out-credit').textContent = '₹' + ana.outstanding_credit.toFixed(0);
+      document.getElementById('kpi-week-prof-badge').textContent = 'Week: ₹' + ana.weekly.prof.toFixed(0);
+      document.getElementById('kpi-month-rev').textContent = '₹' + ana.monthly.rev.toFixed(0);
+      document.getElementById('kpi-month-prof').textContent = '₹' + ana.monthly.prof.toFixed(0);
+      document.getElementById('kpi-refund-summary').textContent = `Refunds: ₹${ana.refunds.amount.toFixed(0)} (${ana.refunds.count}) | Cancelled: ${ana.cancelled_count}`;
+
+      const marginPct = ana.monthly.rev > 0 ? ((ana.monthly.prof / ana.monthly.rev) * 100).toFixed(1) : '0.0';
+      document.getElementById('rev-trend-badge').textContent = `${marginPct}% Net Margin`;
+
+      const totalSkus = Math.max(ana.inventory_value.total_skus, 1);
+      const lowCnt = alerts.length;
+      const healthyPct = Math.max(5, Math.round(((totalSkus - lowCnt) / totalSkus) * 100));
+      document.getElementById('kpi-inv-skus').textContent = ana.inventory_value.total_skus + ' Items';
+      document.getElementById('kpi-inv-val').textContent = '₹' + ana.inventory_value.val.toFixed(0) + ' Capital';
+      document.getElementById('inv-health-bar').style.width = healthyPct + '%';
+      document.getElementById('inv-ok-label').textContent = `${healthyPct}% stocked`;
+      document.getElementById('inv-low-label').textContent = `${lowCnt} low stock`;
+
+      renderAreaSvg('revenue-svg-wrap', (ana.daily_series || []).map(d => d.rev), '#10b981', 165);
+      renderAreaSvg('profit-svg-wrap', (ana.daily_series || []).map(d => d.prof), '#0d9488', 70);
+
+      document.getElementById('prod-sales-body').innerHTML = (ana.product_sales || []).map(p =>
+        `<tr><td><strong>${p.product_name}</strong></td><td>${p.units_sold}</td><td>₹${p.revenue}</td><td><span class="badge badge-green">+₹${p.profit}</span></td></tr>`
+      ).join('') || '<tr><td colspan="4">No paid sales yet.</td></tr>';
+
+      document.getElementById('orders-body').innerHTML = (ana.recent_orders || []).map(o =>
+        `<tr><td><strong>${o.bill_number}</strong></td><td>${o.created_at}</td><td>${o.payment_method}</td><td>₹${o.total_amount}</td><td><span class="badge ${o.tx_status === 'PAID' ? 'badge-green':'badge-red'}">${o.tx_status}</span></td><td>${o.tx_status === 'PAID' ? `<button class="btn btn-outline" style="padding:4px 10px;font-size:0.78rem;color:var(--danger);" onclick="refundOrder('${o.id}', '${o.bill_number}')">Refund</button>` : 'Refunded'}</td></tr>`
+      ).join('') || '<tr><td colspan="6">No paid orders yet.</td></tr>';
+
+      document.getElementById('credits-body').innerHTML = credits.map(c =>
+        `<tr><td><strong>${c.bill_number}</strong></td><td>${c.customer_name} (${c.customer_phone})</td><td>₹${c.total_due}</td><td>₹${c.collected}</td><td><strong>₹${c.remaining}</strong></td><td><span class="badge ${c.status === 'SETTLED' ? 'badge-green':'badge-amber'}">${c.status}</span></td><td>${c.remaining > 0 ? `<button class="btn btn-teal" style="padding:4px 10px;font-size:0.78rem;" onclick="collectCredit('${c.id}', ${c.remaining})">Collect</button>` : 'Settled'}</td></tr>`
+      ).join('') || '<tr><td colspan="7">No Udhaar records!</td></tr>';
+
+      renderLogs(ana.audit_logs);
+
+      const dot = document.getElementById('notif-count');
+      if (alerts.length > 0) {
+        dot.style.display = 'flex'; dot.textContent = alerts.length;
+        const b = document.getElementById('low-stock-banner');
+        b.style.display = 'block';
+        b.textContent = `Low Stock Alert: ${alerts.length} products low (${alerts.slice(0,3).map(x => x.name + ': ' + x.stock_qty).join(', ')})`;
+      } else { dot.style.display = 'none'; }
+
+      document.getElementById('alerts-body').innerHTML = alerts.map(a =>
+        `<tr><td><strong>${a.name}</strong></td><td>${a.category}</td><td><span class="badge badge-red">${a.stock_qty} avail</span></td><td>${a.reserved_qty}</td><td>&le; ${a.low_stock_threshold}</td><td><a href="/inventory" class="btn btn-outline" style="padding:4px 10px;font-size:0.8rem;">Restock</a></td></tr>`
+      ).join('') || '<tr><td colspan="6">All stock levels healthy!</td></tr>';
+
+      document.getElementById('staff-body').innerHTML = staff.map(s =>
+        `<tr><td><code>${s.username}</code></td><td>${s.full_name}</td><td>${s.role}</td><td><span class="badge ${s.is_active ? 'badge-green':'badge-red'}">${s.is_active ? 'Active':'Blocked'}</span></td><td>${s.role !== 'OWNER' ? `<button class="btn btn-outline" style="padding:4px 10px;font-size:0.8rem;" onclick="toggleStaff('${s.id}', ${!s.is_active})">${s.is_active ? 'Block':'Unblock'}</button>` : 'Super Admin'}</td></tr>`
+      ).join('');
+    }
+
+    async function collectCredit(id, remaining) {
+      const amtStr = prompt(`Kitna jama karna hai? (Remaining: ₹${remaining})`, remaining);
+      if (!amtStr) return;
+      const amt = parseFloat(amtStr);
+      if (!amt || amt <= 0) return alert('Valid amount daalein');
+      const res = await fetch(`/api/v1/credits/${id}/collect`, {
+        method: 'POST', headers: csrfHeaders(),
+        body: JSON.stringify({amount: amt, payment_mode: 'CASH', note: 'Owner collected'})
+      });
+      const d = await res.json();
+      if (!res.ok) return alert(d.detail || 'Collection failed');
+      loadDashboard();
+    }
+
+    async function refundOrder(id, billNo) {
+      const reason = prompt(`Refund reason for ${billNo}:`, 'Customer returned items');
+      if (!reason) return;
+      const restock = confirm('Kya returned items stock me wapas add (restock) karne hain?');
+      const res = await fetch(`/api/v1/orders/${id}/refund`, {
+        method: 'POST', headers: csrfHeaders(),
+        body: JSON.stringify({reason, restock_items: restock})
+      });
+      const d = await res.json();
+      if (!res.ok) return alert(d.detail || 'Refund failed');
+      alert(`Refunded ₹${d.refund_amount} (${billNo})`);
+      loadDashboard();
+    }
+
+    async function createStaff(e) {
+      e.preventDefault();
+      const msg = document.getElementById('staff-msg');
+      msg.textContent = '';
+      const res = await fetch('/api/v1/owner/staff', {
+        method: 'POST', headers: csrfHeaders(),
+        body: JSON.stringify({
+          full_name: document.getElementById('st-name').value,
+          role: document.getElementById('st-role').value,
+          phone: document.getElementById('st-phone').value,
+          password: document.getElementById('st-pass').value
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) { msg.style.color = 'var(--danger)'; msg.textContent = data.detail; return; }
+      msg.style.color = 'var(--teal)';
+      msg.textContent = `Created! Username: ${data.username}`;
+      e.target.reset();
+      loadDashboard();
+    }
+
+    async function toggleStaff(id, active) {
+      await fetch(`/api/v1/owner/staff/${id}/status`, {
+        method: 'PATCH', headers: csrfHeaders(), body: JSON.stringify({is_active: active})
+      });
+      loadDashboard();
+    }
+
+    async function saveSettings(e) {
+      e.preventDefault();
+      const res = await fetch('/api/v1/owner/settings', {
+        method: 'PATCH', headers: csrfHeaders(),
+        body: JSON.stringify({
+          upi_vpa: document.getElementById('set-upi').value,
+          upi_merchant_name: document.getElementById('set-mname').value,
+          rewards_enabled: document.getElementById('set-rew-on').checked,
+          points_per_100: parseFloat(document.getElementById('set-pts100').value),
+          point_value_inr: parseFloat(document.getElementById('set-ptval').value)
+        })
+      });
+      if (res.ok) document.getElementById('set-msg').textContent = 'Settings saved!';
+    }
+
+    async function triggerBackup() {
+      const res = await fetch('/api/v1/owner/backup', {method: 'POST', headers: csrfHeaders()});
+      const d = await res.json();
+      if (res.ok) document.getElementById('bak-msg').textContent = `Backup created: ${d.backup_file}`;
+    }
+
+    async function logout() {
+      await fetch('/api/v1/auth/logout', {method:'POST', headers: csrfHeaders()});
+      window.location.href = '/login';
+    }
+
+    loadDashboard();
+  </script>
+</body>
+</html>

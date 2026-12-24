@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Inventory &amp; Profile — Online Dukaan by Rmind</title>
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+  <!-- TOP HEADER + SUBNAV -->
+  <header class="owner-topbar">
+    <div class="rmind-brand">
+      <div class="rmind-logo-badge">Rmind</div>
+      <div class="rmind-site-name">{{ user.shop_name }}<span>Inventory • {{ user.full_name }}</span></div>
+    </div>
+    <div style="display:flex; align-items:center; gap:8px;">
+      {% if user.role == 'OWNER' %}
+      <a class="btn btn-outline" href="/owner" style="padding:6px 12px;">Owner Dashboard</a>
+      {% endif %}
+      <button class="btn btn-danger" style="padding:6px 12px;" onclick="logout()">Logout</button>
+    </div>
+  </header>
+
+  <nav class="owner-subnav">
+    <button class="subtab-btn active" onclick="showTab('add', this)">All Stock &amp; Quick Restock</button>
+    <button class="subtab-btn" onclick="showTab('alerts', this)">Low-Stock Alerts</button>
+    <button class="subtab-btn" onclick="showTab('profile', this)">My Profile</button>
+  </nav>
+
+  <main class="owner-container">
+    <!-- TAB 1: DESIGN #4 — BARCODE-FIRST SCANNER HEADER + VISUAL PRODUCT CARDS -->
+    <section id="tab-add">
+      <div class="inv-scanner-hero">
+        <div class="inv-scanner-bar">
+          <input class="inv-scanner-input" id="inv-search" placeholder="Scan or Type Barcode / Product Name to Search or Restock..." oninput="renderCards()">
+          <button class="btn btn-teal" type="button" onclick="scanBarcodeForSearch()">Camera Scan</button>
+          <button class="btn btn-green" type="button" onclick="openAddModal()">+ Add New Product</button>
+        </div>
+        <div class="cat-pills" id="inv-cat-pills" style="margin:12px 0 0;">
+          <button class="inv-cat-pill active" onclick="setInvCat('ALL', this)">All</button>
+        </div>
+        <video id="inv-cam" style="display:none; width:100%; max-height:190px; border-radius:10px; margin-top:12px; background:#000;"></video>
+        <p id="inv-cam-msg" style="font-size:0.82rem; color:#fca5a5; margin-top:6px;"></p>
+      </div>
+
+      <div class="inv-cards-grid" id="inv-cards-grid"></div>
+    </section>
+
+    <!-- TAB 2: ALERTS -->
+    <section id="tab-alerts" style="display:none;">
+      <h2 style="color:var(--primary); margin-bottom:12px;">Low-Stock Alerts</h2>
+      <div class="card">
+        <table>
+          <thead><tr><th>Product</th><th>Remaining</th><th>Threshold</th></tr></thead>
+          <tbody id="inv-alerts-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 3: MY PROFILE -->
+    <section id="tab-profile" style="display:none;">
+      <h2 style="color:var(--primary); margin-bottom:12px;">My Employee Profile</h2>
+      <div class="card" style="margin-bottom:16px;" id="profile-card"></div>
+      <div class="card">
+        <h3 style="font-size:1rem; color:var(--teal); margin-bottom:8px;">Products Added By Me</h3>
+        <table>
+          <thead><tr><th>Product</th><th>Category</th><th>Sell Price</th><th>Stock</th></tr></thead>
+          <tbody id="my-prods-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- ADD / EDIT PRODUCT MODAL (Auto-fills on click or barcode scan) -->
+  <div class="modal-backdrop" id="prod-modal">
+    <div class="modal-card" style="max-width:520px; text-align:left;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h2 id="form-title" style="font-size:1.15rem; color:var(--primary);">Add New Product</h2>
+        <button class="btn btn-outline" style="padding:4px 10px;" onclick="closeProdModal()">Close</button>
+      </div>
+      <div style="position:relative; margin-bottom:10px;">
+        <label style="display:block; font-size:0.8rem; font-weight:600; margin-bottom:4px; color:var(--muted);">Quick Search Existing Item (Name ya Barcode se bharein)</label>
+        <input class="input" id="modal-search" placeholder="Search existing product to auto-fill & edit..." oninput="showModalSuggestions()">
+        <div id="modal-suggestions" style="display:none; position:absolute; top:64px; left:0; right:0; background:#fff; border:1px solid var(--border); border-radius:8px; box-shadow:0 10px 24px rgba(0,0,0,0.15); z-index:50; max-height:190px; overflow-y:auto;"></div>
+      </div>
+
+      <form id="prod-form" onsubmit="saveProduct(event)" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+        <input type="hidden" id="edit-id" value="">
+        <div class="form-group" style="grid-column:span 2; margin-bottom:4px;">
+          <label>Barcode (Auto-Fill Existing Product or FMCG)</label>
+          <div style="display:flex; gap:8px;">
+            <input class="input" id="p-code" onblur="lookupBarcodeOrProduct(this.value)" placeholder="Scan or type barcode" style="flex:1;">
+            <button class="btn btn-primary" type="button" onclick="scanBarcodeInModal()">Scan</button>
+          </div>
+          <video id="modal-cam" style="display:none; width:100%; max-height:150px; border-radius:8px; margin-top:8px; background:#000;"></video>
+        </div>
+        <div class="form-group" style="grid-column:span 2; margin-bottom:4px;">
+          <label>Product Name</label><input class="input" id="p-name" required>
+        </div>
+        <div class="form-group" style="margin-bottom:4px;"><label>Category</label><input class="input" id="p-cat" value="General"></div>
+        <div class="form-group" style="margin-bottom:4px;"><label>Low-Stock Alert At</label><input class="input" type="number" id="p-thr" value="3"></div>
+        <div class="form-group" style="margin-bottom:4px;"><label>Cost Price (Khareed ₹)</label><input class="input" type="number" step="0.01" id="p-cost" oninput="calcMargin()" required></div>
+        <div class="form-group" style="margin-bottom:4px;"><label>Selling Price (Bech ₹)</label><input class="input" type="number" step="0.01" id="p-sell" oninput="calcMargin()" required></div>
+        <div class="form-group" style="grid-column:span 2; margin-bottom:4px;"><label>Stock Quantity</label><input class="input" type="number" id="p-qty" required></div>
+        <div id="profit-preview" style="grid-column:span 2; font-weight:700; color:var(--teal); font-size:0.9rem;"></div>
+        <div style="grid-column:span 2; display:flex; gap:8px; margin-top:6px;">
+          <button id="save-btn" class="btn btn-teal" type="submit" style="flex:1;">Save Product</button>
+          <button class="btn btn-outline" type="button" onclick="closeProdModal()">Cancel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <nav class="mobile-bottom-nav">
+    <button class="active" onclick="showTab('add', this)">Stock</button>
+    <button onclick="showTab('alerts', this)">Alerts</button>
+    <button onclick="showTab('profile', this)">Profile</button>
+  </nav>
+
+  <script src="/static/js/qr_helper.js"></script>
+  <script>
+    function getCookie(name) {
+      const m = document.cookie.match(new RegExp('(^| )' + name + '=([^;]+)'));
+      return m ? decodeURIComponent(m[2]) : '';
+    }
+    function csrfHeaders() {
+      return {'Content-Type': 'application/json', 'X-CSRF-Token': getCookie('rmind_csrf')};
+    }
+
+    let allProducts = [];
+    let invActiveCat = 'ALL';
+
+    function catIcon(cat) {
+      const c = (cat || '').toLowerCase();
+      if (c.includes('oil')) return '🧴';
+      if (c.includes('dairy')) return '🧈';
+      if (c.includes('biscuit') || c.includes('snack')) return '🍪';
+      if (c.includes('beverage')) return '☕';
+      if (c.includes('personal') || c.includes('home')) return '🧼';
+      if (c.includes('noodle') || c.includes('instant')) return '🍜';
+      return '📦';
+    }
+
+    function showTab(name, btn) {
+      ['add','alerts','profile'].forEach(t => document.getElementById('tab-' + t).style.display = t === name ? 'block' : 'none');
+      document.querySelectorAll('.subtab-btn, .mobile-bottom-nav button').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+    }
+
+    function setInvCat(cat, btn) {
+      invActiveCat = cat;
+      document.querySelectorAll('.inv-cat-pill').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      renderCards();
+    }
+
+    function calcMargin() {
+      const c = parseFloat(document.getElementById('p-cost').value || 0);
+      const s = parseFloat(document.getElementById('p-sell').value || 0);
+      if (s > 0) {
+        const prof = s - c;
+        const pct = ((prof / s) * 100).toFixed(1);
+        document.getElementById('profit-preview').textContent = `Profit: +₹${prof.toFixed(2)} per unit (${pct}% Margin)`;
+      } else {
+        document.getElementById('profit-preview').textContent = '';
+      document.getElementById('modal-search').value = '';
+      document.getElementById('modal-suggestions').style.display = 'none';
+      }
+    }
+
+    function openAddModal() {
+      document.getElementById('prod-form').reset();
+      document.getElementById('edit-id').value = '';
+      document.getElementById('p-cat').value = 'General';
+      document.getElementById('p-thr').value = '3';
+      document.getElementById('form-title').textContent = 'Add New Product';
+      document.getElementById('save-btn').textContent = 'Save Product';
+      document.getElementById('profit-preview').textContent = '';
+      document.getElementById('modal-search').value = '';
+      document.getElementById('modal-suggestions').style.display = 'none';
+      document.getElementById('modal-suggestions').style.display = 'none';
+      document.getElementById('prod-modal').classList.add('open');
+    }
+
+    function fillFormForEdit(productId) {
+      const p = allProducts.find(x => x.id === productId);
+      if (!p) return;
+      document.getElementById('edit-id').value = p.id;
+      document.getElementById('p-code').value = p.sku_barcode || '';
+      document.getElementById('p-name').value = p.name;
+      document.getElementById('p-cat').value = p.category || 'General';
+      document.getElementById('p-cost').value = p.cost_price;
+      document.getElementById('p-sell').value = p.selling_price;
+      document.getElementById('p-qty').value = p.stock_qty;
+      document.getElementById('p-thr').value = p.low_stock_threshold;
+      document.getElementById('form-title').textContent = `Edit: ${p.name}`;
+      document.getElementById('save-btn').textContent = 'Update Product';
+      calcMargin();
+      document.getElementById('modal-suggestions').style.display = 'none';
+      document.getElementById('prod-modal').classList.add('open');
+    }
+
+
+    function showModalSuggestions() {
+      const q = (document.getElementById('modal-search').value || '').toLowerCase().trim();
+      const box = document.getElementById('modal-suggestions');
+      if (!q) { box.style.display = 'none'; return; }
+      const matches = allProducts.filter(p =>
+        p.name.toLowerCase().includes(q) ||
+        (p.sku_barcode || '').toLowerCase().includes(q) ||
+        (p.category || '').toLowerCase().includes(q)
+      ).slice(0, 8);
+      if (!matches.length) {
+        box.innerHTML = '<div style="padding:10px; color:var(--muted); font-size:0.84rem;">No matching item — fill details below to add new!</div>';
+      } else {
+        box.innerHTML = matches.map(p => `
+          <div onclick="fillFormForEdit('${p.id}')" style="padding:8px 12px; border-bottom:1px solid var(--border); cursor:pointer; display:flex; justify-content:space-between; font-size:0.84rem;">
+            <span><strong>${p.name}</strong> <small style="color:var(--muted);">${p.sku_barcode || ''}</small></span>
+            <span style="color:var(--teal); font-weight:700;">Qty: ${p.stock_qty} • ₹${p.selling_price}</span>
+          </div>
+        `).join('');
+      }
+      box.style.display = 'block';
+    }
+
+    async function scanBarcodeInModal() {
+      const vid = document.getElementById('modal-cam');
+      vid.style.display = 'block';
+      await startCameraScanner(vid, (code) => {
+        vid.style.display = 'none';
+        document.getElementById('p-code').value = code;
+        lookupBarcodeOrProduct(code);
+      }, (err) => { vid.style.display = 'none'; alert(err); });
+    }
+
+    function closeProdModal() { document.getElementById('prod-modal').classList.remove('open'); }
+
+    async function lookupBarcodeOrProduct(code) {
+      const clean = (code || '').trim();
+      if (!clean) return;
+      const existing = allProducts.find(p => p.sku_barcode === clean);
+      if (existing) { fillFormForEdit(existing.id); return; }
+      const res = await fetch('/api/v1/fmcg/lookup/' + encodeURIComponent(clean));
+      const d = await res.json();
+      if (d.found) {
+        document.getElementById('p-name').value = d.name;
+        document.getElementById('p-cat').value = d.category;
+      }
+    }
+
+    async function quickRestock(productId, delta) {
+      const p = allProducts.find(x => x.id === productId);
+      if (!p) return;
+      const newQty = Math.max(0, p.stock_qty + delta);
+      const res = await fetch(`/api/v1/products/${productId}`, {
+        method: 'PUT',
+        headers: csrfHeaders(),
+        body: JSON.stringify({
+          sku_barcode: p.sku_barcode || null,
+          name: p.name,
+          category: p.category,
+          cost_price: p.cost_price,
+          selling_price: p.selling_price,
+          stock_qty: newQty,
+          low_stock_threshold: p.low_stock_threshold
+        })
+      });
+      if (res.ok) loadInventory();
+    }
+
+    async function saveProduct(e) {
+      e.preventDefault();
+      const editId = document.getElementById('edit-id').value;
+      const payload = {
+        sku_barcode: document.getElementById('p-code').value.trim() || null,
+        name: document.getElementById('p-name').value,
+        category: document.getElementById('p-cat').value,
+        cost_price: parseFloat(document.getElementById('p-cost').value),
+        selling_price: parseFloat(document.getElementById('p-sell').value),
+        stock_qty: parseInt(document.getElementById('p-qty').value),
+        low_stock_threshold: parseInt(document.getElementById('p-thr').value || 3)
+      };
+      const url = editId ? `/api/v1/products/${editId}` : '/api/v1/products';
+      const method = editId ? 'PUT' : 'POST';
+      const res = await fetch(url, {
+        method, headers: csrfHeaders(), body: JSON.stringify(payload)
+      });
+      if (res.ok) { closeProdModal(); loadInventory(); }
+      else { const err = await res.json(); alert(err.detail || 'Error saving product'); }
+    }
+
+    function renderCards() {
+      const q = (document.getElementById('inv-search').value || '').toLowerCase().trim();
+      const filtered = allProducts.filter(p => {
+        const matchCat = invActiveCat === 'ALL' || p.category === invActiveCat;
+        const matchQ = p.name.toLowerCase().includes(q) || (p.category || '').toLowerCase().includes(q) || (p.sku_barcode || '').toLowerCase().includes(q);
+        return matchCat && matchQ;
+      });
+      document.getElementById('inv-cards-grid').innerHTML = filtered.map(p => `
+        <div class="inv-product-card">
+          <div class="inv-card-head">
+            <div style="display:flex; gap:10px; align-items:flex-start; cursor:pointer;" onclick="fillFormForEdit('${p.id}')">
+              <div class="pos-tile-icon">${catIcon(p.category)}</div>
+              <div>
+                <div style="font-weight:700; font-size:0.95rem; color:var(--primary);">${p.name}</div>
+                <div style="font-size:0.75rem; color:var(--muted);">${p.sku_barcode || p.category}</div>
+                <div style="font-size:0.82rem; margin-top:3px;">Cost: ₹${p.cost_price} | Sell: <strong>₹${p.selling_price}</strong></div>
+              </div>
+            </div>
+            <span class="badge badge-green">+${p.margin_pct}% Margin</span>
+          </div>
+          <div class="inv-card-actions">
+            <div class="stepper-grp">
+              <span style="font-size:0.82rem; font-weight:700;" class="${p.stock_qty <= p.low_stock_threshold ? 'badge badge-red':''}">Avail: ${p.available_qty ?? p.stock_qty}${p.reserved_qty > 0 ? ' (Res: ' + p.reserved_qty + ')' : ''}</span>
+              <button class="stepper-btn" onclick="quickRestock('${p.id}', -1)">-</button>
+              <button class="stepper-btn" onclick="quickRestock('${p.id}', 1)">+</button>
+            </div>
+            <div style="display:flex; gap:6px;">
+              <button class="btn btn-outline" style="padding:5px 9px; font-size:0.76rem;" onclick="fillFormForEdit('${p.id}')">Edit</button>
+              <button class="btn btn-indigo" style="padding:5px 10px; font-size:0.76rem;" onclick="quickRestock('${p.id}', 10)">+10 Quick Restock</button>
+            </div>
+          </div>
+        </div>
+      `).join('') || '<p style="color:var(--muted);">No matching products found.</p>';
+    }
+
+    async function loadInventory() {
+      const [prods, alerts, prof] = await Promise.all([
+        fetch('/api/v1/products').then(r => r.json()),
+        fetch('/api/v1/alerts/low-stock').then(r => r.json()),
+        fetch('/api/v1/me/profile').then(r => r.json())
+      ]);
+      allProducts = prods;
+      const cats = ['ALL', ...new Set(prods.map(p => p.category).filter(Boolean))];
+      document.getElementById('inv-cat-pills').innerHTML = cats.map(c => `
+        <button class="inv-cat-pill ${c === invActiveCat ? 'active':''}" onclick="setInvCat('${c.replace(/'/g, "\\'")}', this)">${c === 'ALL' ? 'All' : c}</button>
+      `).join('');
+      renderCards();
+
+      document.getElementById('inv-alerts-body').innerHTML = alerts.map(a =>
+        `<tr><td><strong>${a.name}</strong></td><td><span class="badge badge-red">${a.stock_qty} left</span></td><td>&le; ${a.low_stock_threshold}</td></tr>`
+      ).join('') || '<tr><td colspan="3">No low-stock alerts!</td></tr>';
+
+      document.getElementById('profile-card').innerHTML = `
+        <p><strong>Name:</strong> ${prof.full_name}</p>
+        <p><strong>Username:</strong> <code>${prof.username}</code></p>
+        <p><strong>Role:</strong> <span class="badge badge-blue">${prof.role}</span></p>
+        <p><strong>Shop:</strong> ${prof.shop_name} (${prof.shop_code})</p>
+      `;
+      document.getElementById('my-prods-body').innerHTML = (prof.added_products || []).map(p =>
+        `<tr><td>${p.name}</td><td>${p.category}</td><td>₹${p.selling_price}</td><td>${p.stock_qty}</td></tr>`
+      ).join('');
+    }
+
+    async function scanBarcodeForSearch() {
+      const vid = document.getElementById('inv-cam');
+      const msg = document.getElementById('inv-cam-msg');
+      msg.textContent = '';
+      vid.style.display = 'block';
+      await startCameraScanner(vid, (code) => {
+        vid.style.display = 'none';
+        document.getElementById('inv-search').value = code;
+        const match = allProducts.find(p => p.sku_barcode === code);
+        if (match) { fillFormForEdit(match.id); }
+        else { openAddModal(); document.getElementById('p-code').value = code; lookupBarcodeOrProduct(code); }
+        renderCards();
+      }, (err) => { vid.style.display = 'none'; msg.textContent = err; });
+    }
+
+    async function logout() {
+      await fetch('/api/v1/auth/logout', {method:'POST', headers: csrfHeaders()});
+      window.location.href = '/login';
+    }
+
+    loadInventory();
+  </script>
+</body>
+</html>
